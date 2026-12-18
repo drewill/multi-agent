@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.concurrency import asynccontextmanager
 from fastapi.responses import FileResponse 
-from api import interview,register_plan,revise,confirm,conversation,chat_stream,list_plans,list_plans_details,updata_tasks,review_load,delete_plan
+from api import interview,register_plan,revise,confirm,conversation,chat_stream,list_plans,list_plans_details,updata_tasks,review_load,delete_plan,documents
 from langgraph.checkpoint.memory import InMemorySaver
 
 from database.init_database import init_database
@@ -41,6 +41,7 @@ app.include_router(review_load.router,prefix="/api/review_load")
 
 app.include_router(delete_plan.router , prefix="/api/delete_plan")
 
+app.include_router(documents.router)
 
 BASE_DIR = Path(__file__).resolve().parent
 BEIJING = timezone(timedelta(hours=8))

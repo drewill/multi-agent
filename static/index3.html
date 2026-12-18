@@ -268,6 +268,18 @@ table td:first-child,table th:first-child {width:66px;text-align:center}
 .plan-history-info {flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .plan-history-info .meta {margin-top:4px}
 </style>
+<style>
+.pdf-box{margin:18px 0;padding:16px;border:1px solid #cfdbc7;background:#f5f7ef;color:#354b38}
+.pdf-tools,.pdf-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pdf-tools strong,.pdf-row .pdf-name{flex:1;min-width:125px;overflow-wrap:anywhere}
+.pdf-row{border-top:1px solid #d9e1d1;padding:11px 0;margin-top:8px;cursor:pointer}
+.pdf-row input[type=checkbox]{width:16px;height:16px;accent-color:#446640}
+.pdf-box small{display:block;margin:8px 0;line-height:1.6}
+.pdf-error{color:#9a3526}
+.report-fields .pdf-source{border-left:3px solid #8ba076;padding:10px 12px;background:#f1f5eb;overflow-wrap:anywhere}
+.pdf-source pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:220px;overflow:auto;margin:6px 0}
+.pdf-source summary{padding:5px 0}
+</style>
 </head>
 <body>
 <div id="app" class="shell" v-cloak>
@@ -394,8 +406,15 @@ table td:first-child,table th:first-child {width:66px;text-align:center}
 <details v-for="(item,index) in interviewSession.report.question_feedback" :key="index" class="report-feedback">
   <summary>第 {{ item.question_number }} 题反馈 <el-tag v-if="item.level">{{ item.level }}</el-tag></summary>
   <dl class="report-fields">
-    <div v-for="[key, label] in [['evidence','评价依据'],['strengths','回答优点'],['gaps','遗漏与问题'],['reference_answer','参考回答']]" :key="key" v-show="item[key]">
+    <div v-for="[key, label] in [['evidence','回答依据'],['strengths','回答优点'],['gaps','遗漏与问题'],['reference_answer','参考回答']]" :key="key" v-show="item[key]">
       <dt>{{ label }}</dt><dd><readable-text :text="item[key]"></readable-text></dd>
+    </div>
+    <div v-for="source in feedbackSources(item)" :key="source.chunk_id" class="pdf-source">
+      <dt>{{ source.reason ? '评价依据 · PDF' : '出题参考 · PDF' }}</dt>
+      <dd><strong>{{ source.document_name }} · 第 {{ source.page }} 页</strong>
+        <p v-if="source.reason">{{ source.reason }}</p>
+        <details :open="!!source.reason"><summary>资料原文</summary><pre>{{ source.text }}</pre></details>
+      </dd>
     </div>
   </dl>
 </details>
@@ -503,7 +522,28 @@ table td:first-child,table th:first-child {width:66px;text-align:center}
 <!-- 【新增：模拟面试】独立逐题作答页面，结束后回到计划详情展示报告。 -->
 <main v-else-if="view === 'interview'" class="content"><el-button :disabled="interviewBusy" text @click="returnFromInterview">← 返回计划</el-button>
 <section class="panel" style="margin-top:20px"><h2>模拟面试</h2><p class="muted">{{ currentPlan?.goal }}</p>
-<div v-if="!interviewSession" class="actions"><label>范围 <select v-model="interviewScope"><option value="completed">已完成内容</option><option value="plan">整个计划</option><option value="job">岗位综合</option></select></label><label>类型 <select v-model="interviewType"><option value="basic">基础知识</option><option value="project">项目深挖</option><option value="mixed">综合面试</option></select></label><label>主问题数 <select v-model.number="interviewCount"><option :value="3">3题</option><option :value="5">5题</option><option :value="8">8题</option></select></label><el-button type="primary" :loading="interviewBusy" @click="beginInterview">开始提问</el-button></div>
+<section v-if="!interviewSession" class="pdf-box" aria-label="面试参考资料">
+  <div class="pdf-tools">
+    <strong>面试参考资料 · 已选 {{ selectedDocs.length }}/3</strong>
+    <input ref="pdfPicker" type="file" accept=".pdf,application/pdf" hidden @change="uploadPdf">
+    <el-button :loading="!!uploadingPdf" :disabled="loadingDocs || interviewBusy" @click="pdfPicker.click()">上传 PDF</el-button>
+    <el-button :loading="loadingDocs" :disabled="uploadingPdf || interviewBusy" @click="refreshDocs">刷新</el-button>
+  </div>
+  <small>可选资料辅助出题，结束后查看引用。每份最多 10 MB、60 页，扫描件请先识别文字。</small>
+  <div role="status">
+    <small v-if="uploadingPdf">正在解析并入库：{{ uploadingPdf }}</small>
+    <small v-else-if="loadingDocs">正在读取资料…</small>
+    <small v-if="docsError" class="pdf-error">{{ docsError }}</small>
+    <small v-else-if="!pdfDocs.length && !loadingDocs && !uploadingPdf">当前会话暂无资料，可直接开始面试。</small>
+  </div>
+  <label v-for="doc in pdfDocs" :key="doc.id" class="pdf-row">
+    <input type="checkbox" v-model="selectedDocs" :value="doc.id"
+      :disabled="interviewBusy || doc.status !== 'ready' || (selectedDocs.length >= 3 && !selectedDocs.includes(doc.id))">
+    <span class="pdf-name">{{ doc.name }}</span>
+    <span :class="{'pdf-error':doc.status === 'failed'}">{{ doc.status === 'ready' ? '已入库 · ' + doc.chunk_count + ' 个片段' : doc.status === 'failed' ? '入库失败，请重新上传' : '入库中' }}</span>
+  </label>
+</section>
+<div v-if="!interviewSession" class="actions"><label>范围 <select v-model="interviewScope"><option value="completed">已完成内容</option><option value="plan">整个计划</option><option value="job">岗位综合</option></select></label><label>类型 <select v-model="interviewType"><option value="basic">基础知识</option><option value="project">项目深挖</option><option value="mixed">综合面试</option></select></label><label>主问题数 <select v-model.number="interviewCount"><option :value="3">3题</option><option :value="5">5题</option><option :value="8">8题</option></select></label><el-button type="primary" :loading="interviewBusy" :disabled="!!uploadingPdf || loadingDocs" @click="beginInterview">开始提问</el-button></div>
 <div v-else><p class="muted">{{ interviewStatus(interviewSession.status) }} · 最多 {{ interviewSession.question_count }} 道主问题，每题最多追问一次</p><article v-for="turn in interviewSession.turns" :key="turn.id" class="interview-turn"><h4>第 {{ turn.question_number }} 题{{ turn.kind === 'follow_up' ? ' · 追问' : '' }}</h4><readable-text :text="turn.question"></readable-text><div v-if="turn.answer !== null" class="review-summary"><span class="task-output-label">你的回答</span>{{ turn.answer }}</div></article>
 <div v-if="pendingInterviewTurn && interviewSession.status === 'active'"><el-input v-model="interviewAnswer" type="textarea" :rows="6" maxlength="12000" show-word-limit placeholder="输入你的回答；不会也可以说明目前的理解。"></el-input><el-button style="margin-top:12px" type="primary" :loading="interviewBusy" @click="submitInterviewAnswer">提交回答</el-button></div>
 <div class="actions" style="margin-top:18px"><el-button v-if="!pendingInterviewTurn && interviewSession.status === 'active'" :loading="interviewBusy" @click="continueInterview">继续提问／重试</el-button><el-button :disabled="interviewBusy" @click="finishInterview">{{ interviewSession.status === 'report_pending' ? '重试生成报告' : '结束并生成报告' }}</el-button></div></div>
@@ -1046,6 +1086,80 @@ createApp({setup(){
   const pendingInterviewTurn=computed(()=>interviewSession.value?.turns.find(t=>t.answer===null));
   const interviewStatus=s=>({active:'进行中',report_pending:'报告待生成',completed:'已结束'}[s]||s);
   const interviewOwner=()=>({conversation_id:currentPlan.value.conversation_id});
+  const pdfPicker = ref(null), pdfDocs = ref([]), selectedDocs = ref([]);
+  const uploadingPdf = ref(''), docsError = ref(''), loadingDocs = ref(false);
+  let docsVersion = 0;
+  Vue.watch(() => view.value === 'interview' && !interviewSession.value
+    ? currentPlan.value?.conversation_id : null, (cid, old, cleanup) => {
+    docsVersion++;
+    selectedDocs.value = [];
+    pdfDocs.value = [];
+    docsError.value = '';
+    uploadingPdf.value = '';
+    loadingDocs.value = false;
+    if (!cid) return;
+    refreshDocs();
+    const timer = setInterval(() => {
+      if (!loadingDocs.value && !uploadingPdf.value && pdfDocs.value.some(d => d.status === 'processing')) refreshDocs();
+    }, 4000);
+    cleanup(() => clearInterval(timer));
+  });
+  async function refreshDocs() {
+    if (loadingDocs.value || uploadingPdf.value) return;
+    const version = docsVersion;
+    loadingDocs.value = true;
+    docsError.value = '';
+    try {
+      const {data} = await axios.get('/api/documents', {params:interviewOwner()});
+      if (version !== docsVersion) return;
+      pdfDocs.value = data.documents;
+      selectedDocs.value = selectedDocs.value.filter(id => data.documents.some(d => d.id === id && d.status === 'ready'));
+    } catch (error) {
+      if (version === docsVersion) docsError.value = errorText(error, '读取资料失败，请刷新重试');
+    } finally {
+      if (version === docsVersion) loadingDocs.value = false;
+    }
+  }
+  async function uploadPdf(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file || uploadingPdf.value || interviewBusy.value) return;
+    if (!/\.pdf$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+      docsError.value = '请选择不超过 10 MB 的 PDF 文件';
+      return;
+    }
+    const version = docsVersion;
+    const form = new FormData();
+    form.append('conversation_id', interviewOwner().conversation_id);
+    form.append('file', file);
+    uploadingPdf.value = file.name;
+    docsError.value = '';
+    try {
+      const {data} = await axios.post('/api/documents', form);
+      if (version !== docsVersion) return;
+      pdfDocs.value.unshift(data);
+      if (data.status === 'ready' && selectedDocs.value.length < 3) selectedDocs.value.push(data.id);
+      else ElementPlus.ElMessage.info('已入库，请手动调整勾选的资料');
+    } catch (error) {
+      if (version !== docsVersion) return;
+      uploadingPdf.value = '';
+      await refreshDocs();
+      if (version === docsVersion) docsError.value = errorText(error, '上传失败，请重试');
+    } finally {
+      if (version === docsVersion) uploadingPdf.value = '';
+    }
+  }
+  function feedbackSources(item) {
+    const reasons = new Map((item.pdf_support || []).map(m => [m.chunk_id, m.reason]));
+    const sources = new Map();
+    for (const turn of interviewSession.value?.turns || []) {
+      if (turn.question_number !== item.question_number) continue;
+      for (const source of turn.citations || []) {
+        sources.set(source.chunk_id, {...source, reason: reasons.get(source.chunk_id)});
+      }
+    }
+    return [...sources.values()].sort((a,b) => Number(!!b.reason) - Number(!!a.reason));
+  }
   async function loadInterviewHistory() {
     const plan = currentPlan.value;
     if (!plan) return;
@@ -1097,7 +1211,7 @@ createApp({setup(){
     if(data.report){view.value='detail';await loadInterviewHistory();}
   }
   async function beginInterview(){
-    const data=await interviewRequest('/api/interviews',{...interviewOwner(),plan_id:currentPlan.value.plan_id,scope:interviewScope.value,interview_type:interviewType.value,question_count:interviewCount.value});
+    const data=await interviewRequest('/api/interviews',{...interviewOwner(),plan_id:currentPlan.value.plan_id,scope:interviewScope.value,interview_type:interviewType.value,question_count:interviewCount.value,document_ids:[...selectedDocs.value]});
     await acceptInterview(data);if(!data)await loadInterviewHistory();
   }
   async function submitInterviewAnswer(){
@@ -1118,7 +1232,7 @@ createApp({setup(){
     if(data){interviewDraft.value=normalizePlan(data.draft_plan);ElementPlus.ElMessage.success(data.message);await loadInterviewHistory();}
   }
 
-  return{formatPlanVersionTime,loadingInterviewHistory,openPlanVersion,isInterviewReportOpen,displayPlanVersion,chatPlanReference,displayChangeReason,reviewHistory,reviewHistoryError,loadingReviewHistory,reviewHistoryFields,loadReviewHistory,formatReviewTime,planUpdateNotice,planHighlight,planPreviewRef,taskChangeLabel,locatePlanChanges,onChatKeydown,onChatCompositionStart,onChatCompositionEnd,followChatBottom,onChatScroll,onChatWheel,jumpToLatest,chatStatus,interviewHistoryError,interviewHistory,planVersions,interviewSession,interviewBusy,interviewScope,interviewType,interviewCount,interviewAnswer,pendingInterviewTurn,replanOpen,replanStart,replanDays,interviewDraft,interviewStatus,loadInterviewHistory,openInterviewRecord,beginInterview,submitInterviewAnswer,continueInterview,finishInterview,returnFromInterview,markInterviewReady,replanFromInterview,planDateLabel,planForm,formErrors,dateError,focusOptions,weekday,syncFormDays,applyLearningDays,learningDays,submitPlanForm,validatePlanForm,deletePlan,deletingPlanId,view,planList,currentPlan,conversationId,messages,inputText,chatPlan,creating,loadingPlans,loadingDetail,sending,confirming,reviewing,savingTasks,listError,detailError,reviewOpen,reviewFeedback,reviewAnswer,reviewData,revisedPlan,reviewPanelRef,messageScrollRef,canEdit,completedCount,statusText,tagType,goHome,createPlan,showPlans,loadPlans,openPlan,continueChat,sendMessage,confirmCurrentPlan,toggleTask,saveTaskField,openReview,submitReview,reviewEntries,startInterview};
+  return{pdfPicker,pdfDocs,selectedDocs,uploadingPdf,docsError,loadingDocs,refreshDocs,uploadPdf,feedbackSources,formatPlanVersionTime,loadingInterviewHistory,openPlanVersion,isInterviewReportOpen,displayPlanVersion,chatPlanReference,displayChangeReason,reviewHistory,reviewHistoryError,loadingReviewHistory,reviewHistoryFields,loadReviewHistory,formatReviewTime,planUpdateNotice,planHighlight,planPreviewRef,taskChangeLabel,locatePlanChanges,onChatKeydown,onChatCompositionStart,onChatCompositionEnd,followChatBottom,onChatScroll,onChatWheel,jumpToLatest,chatStatus,interviewHistoryError,interviewHistory,planVersions,interviewSession,interviewBusy,interviewScope,interviewType,interviewCount,interviewAnswer,pendingInterviewTurn,replanOpen,replanStart,replanDays,interviewDraft,interviewStatus,loadInterviewHistory,openInterviewRecord,beginInterview,submitInterviewAnswer,continueInterview,finishInterview,returnFromInterview,markInterviewReady,replanFromInterview,planDateLabel,planForm,formErrors,dateError,focusOptions,weekday,syncFormDays,applyLearningDays,learningDays,submitPlanForm,validatePlanForm,deletePlan,deletingPlanId,view,planList,currentPlan,conversationId,messages,inputText,chatPlan,creating,loadingPlans,loadingDetail,sending,confirming,reviewing,savingTasks,listError,detailError,reviewOpen,reviewFeedback,reviewAnswer,reviewData,revisedPlan,reviewPanelRef,messageScrollRef,canEdit,completedCount,statusText,tagType,goHome,createPlan,showPlans,loadPlans,openPlan,continueChat,sendMessage,confirmCurrentPlan,toggleTask,saveTaskField,openReview,submitReview,reviewEntries,startInterview};
 }}).component('readable-text', ReadableText)
    .component('chat-message-body', ChatMessageBody)
    .use(ElementPlus).mount('#app');

@@ -26,6 +26,7 @@ class InterviewTurn(Base):
     kind: Mapped[str] = mapped_column(String(20))
     question: Mapped[str] = mapped_column(Text)
     answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    citations: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
 
 class InterviewReport(Base):
     __tablename__ = 'interview_reports'

@@ -22,7 +22,7 @@ def call(fn, *args):
 
 @router.post('/api/interviews')
 def start(body:StartInterview):
-    return call(interview_service.start,body.conversation_id,body.plan_id,body.scope,body.interview_type,body.question_count)
+    return call(interview_service.start,body.conversation_id,body.plan_id,body.scope,body.interview_type,body.question_count,body.document_ids)
 
 @router.get('/api/plans/{plan_id}/interviews')
 def history(plan_id:int,conversation_id:str):

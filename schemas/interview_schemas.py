@@ -14,6 +14,8 @@ class StartInterview(Owner):
     scope: Literal['completed','plan','job'] = 'completed'
     interview_type: Literal['basic','project','mixed'] = 'mixed'
     question_count: Literal[3,5,8] = 5
+    # add rag_documents
+    document_ids: list[str] = Field(default_factory=list, max_length=3)
 
 class AnswerInterview(Owner):
     turn_id: int = Field(gt=0)

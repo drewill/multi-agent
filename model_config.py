@@ -10,7 +10,7 @@ key = os.getenv("DEEPSEEK_FLASH_KEY")
 url = os.getenv("DEEPSEEK_FLASH_URL")
 
 model = init_chat_model(
-    model="deepseek-flash",
+    model=os.getenv("CHAT_MODEL") or "deepseek-flash",
     model_provider="openai",
     api_key=key,
     base_url=url,

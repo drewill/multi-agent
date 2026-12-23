@@ -1,0 +1,12 @@
+.env*
+.git
+**/__pycache__
+*.db*
+database/data
+data
+cache
+.venv
+/cache/
+/embed/
+*.tar
+*.tar.gz

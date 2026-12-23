@@ -1,27 +1,28 @@
-# 密钥与本地配置
+# Local configuration
 .env
 .env.*
 !.env.example
-
-# Python缓存与虚拟环境
-__pycache__/
-*.py[cod]
+*.pem
+*.key
 .venv/
 venv/
-.pytest_cache/
-
-# 数据库、用户记录与备份
-*.db
-*.db-*
-*.sqlite
-*.sqlite3
-*.sqlite3-*
-*.bak
-
-# 日志与IDE配置
-*.log
+__pycache__/
+*.py[cod]
 .idea/
 .vscode/
-
-
-/test-temp/
+.pytest_cache/
+*.log
+data/
+uploads/
+chroma_db/
+*.db
+*.db-*
+*.sqlite*
+*.pdf
+*.zip
+.DS_Store
+Thumbs.db
+/cache/
+/embed/
+*.tar
+*.tar.gz

@@ -1,0 +1,17 @@
+services:
+  interview:
+    image: multi-agent:local
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file: .env
+    volumes:
+      - records:/app/database/data
+      - vectors:/app/data
+      - models:/app/cache
+    restart: unless-stopped
+
+volumes:
+  records:
+  vectors:
+  models:
